@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}حماية المتصفح - SecuCode Pro{% endblock %}
+{% block content %}
+<header class="hero">
+  <h1>درع <span class="grad">التصفح</span></h1>
+  <p class="muted">إضافة لمتصفحات Chrome و Edge و Brave تحميك تلقائياً أثناء التصفح.</p>
+  <a class="btn primary" href="/static/downloads/secucode-extension.zip" download>تنزيل الإضافة</a>
+</header>
+<section class="grid">
+  <div class="card"><h2>حجب فوري</h2><p class="muted">يوقف صفحات التصيّد الواضحة قبل تحميلها.</p></div>
+  <div class="card"><h2>حماية كلمة المرور</h2><p class="muted">ينبّهك قبل الكتابة في صفحة غير مشفّرة.</p></div>
+  <div class="card"><h2>فحص قبل النقر</h2><p class="muted">زر يمين على أي رابط لفحصه دون فتحه.</p></div>
+  <div class="card"><h2>خصوصية أولاً</h2><p class="muted">التحقق التلقائي يرسل عنوان الموقع فقط.</p></div>
+</section>
+<section class="card stack narrow"><h2>التثبيت</h2>
+  <ul class="list"><li>1. نزّل الملف وفك ضغطه.</li><li>2. افتح صفحة الإضافات <span class="ltr">chrome://extensions</span></li><li>3. فعّل وضع المطوّر (Developer mode).</li><li>4. اضغط Load unpacked واختر مجلد <span class="ltr">extension</span>.</li></ul>
+</section>
+{% endblock %}

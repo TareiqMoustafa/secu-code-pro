@@ -1,212 +1,103 @@
-"""
-Live Threat Intelligence Feeds
-Fetches and caches urgent malicious URL/domain lists from public sources.
-Updated on demand with TTL cache to respect rate limits.
-"""
-
+"""Live threat feeds with atomic swap and stale-while-revalidate. Developers: طارق مصطفى · مازن عمرو"""
+import concurrent.futures as cf
 import os
-import time
 import threading
-from typing import Dict, Optional, Set, Tuple
-from urllib.parse import urlparse
+import time
 
 import requests
 
-_lock = threading.Lock()
-_CACHE_TTL = int(os.getenv("THREAT_FEED_TTL", "1800"))  # 30 minutes
+from utils import heuristics as H
 
-# domain -> {source, threat_type, first_seen}
-_malicious_domains: Dict[str, dict] = {}
-_malicious_urls: Dict[str, dict] = {}
-_last_refresh = 0.0
-_refreshing = False
+_TTL = int(os.getenv("THREAT_FEED_TTL", "1800"))
+_hosts, _urls = {}, {}
+_last = 0.0
+_lock = threading.Lock()      # one refresh at a time
 
 
-def _norm_domain(host: str) -> str:
-    host = (host or "").lower().strip()
-    if host.startswith("www."):
-        host = host[4:]
-    return host
-
-
-def _extract_host(url: str) -> str:
+def _key(url: str):
     try:
-        if "://" not in url:
-            url = "http://" + url
-        return _norm_domain(urlparse(url).netloc)
-    except Exception:
-        return ""
+        t = H.parse_url(url)
+    except H.InvalidURL:
+        return None, None
+    return t.host.removeprefix("www."), t.url.split("://", 1)[1].rstrip("/")
 
 
-def _fetch_openphish() -> int:
-    """OpenPhish community feed - phishing URLs, free, no key."""
-    count = 0
-    try:
-        resp = requests.get("https://openphish.com/feed.txt", timeout=12)
-        if resp.status_code != 200:
-            return 0
-        for line in resp.text.splitlines():
-            url = line.strip()
-            if not url or url.startswith("#"):
-                continue
-            host = _extract_host(url)
-            if not host:
-                continue
-            _malicious_domains[host] = {
-                "source": "OpenPhish",
-                "threat_type": "phishing",
-                "url": url[:200],
-            }
-            _malicious_urls[url.lower()[:300]] = {
-                "source": "OpenPhish",
-                "threat_type": "phishing",
-            }
-            count += 1
-    except Exception as e:
-        print(f"[feeds] OpenPhish error: {e}")
-    return count
-
-
-def _fetch_urlhaus_recent() -> int:
-    """URLhaus recent malicious URLs."""
-    count = 0
-    try:
-        headers = {}
-        key = os.getenv("URLHAUS_AUTH_KEY", "").strip()
-        if key:
-            headers["Auth-Key"] = key
-        resp = requests.get(
-            "https://urlhaus-api.abuse.ch/v1/urls/recent/",
-            headers=headers,
-            timeout=15,
-        )
-        if resp.status_code != 200:
-            return 0
-        data = resp.json()
-        urls = data.get("urls") or []
-        for item in urls:
-            url = (item.get("url") or "").strip()
-            host = _norm_domain(item.get("host") or _extract_host(url))
-            threat = item.get("threat") or "malware"
-            if host:
-                _malicious_domains[host] = {
-                    "source": "URLhaus",
-                    "threat_type": threat,
-                    "url": url[:200],
-                    "tags": item.get("tags") or [],
-                }
-                count += 1
-            if url:
-                _malicious_urls[url.lower()[:300]] = {
-                    "source": "URLhaus",
-                    "threat_type": threat,
-                }
-    except Exception as e:
-        print(f"[feeds] URLhaus recent error: {e}")
-    return count
-
-
-def _fetch_phishing_army() -> int:
-    """Phishing Army blocklist - domains only."""
-    count = 0
-    try:
-        resp = requests.get(
-            "https://phishing.army/download/phishing_army_blocklist_extended.txt",
-            timeout=15,
-        )
-        if resp.status_code != 200:
-            return 0
-        for line in resp.text.splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            host = _norm_domain(line)
-            if host and "." in host:
-                # don't overwrite higher-confidence sources
-                if host not in _malicious_domains:
-                    _malicious_domains[host] = {
-                        "source": "PhishingArmy",
-                        "threat_type": "phishing",
-                    }
-                    count += 1
-    except Exception as e:
-        print(f"[feeds] PhishingArmy error: {e}")
-    return count
+def _lines(url, headers=None):
+    r = requests.get(url, headers=headers, timeout=7)
+    r.raise_for_status()
+    return (x.strip() for x in r.text.splitlines() if x.strip() and not x.startswith("#"))
 
 
 def refresh_feeds(force: bool = False) -> dict:
-    """Refresh all threat feeds. Thread-safe with TTL."""
-    global _last_refresh, _refreshing
-    now = time.time()
-    with _lock:
-        if not force and (now - _last_refresh) < _CACHE_TTL and _malicious_domains:
-            return {
-                "cached": True,
-                "domains": len(_malicious_domains),
-                "urls": len(_malicious_urls),
-                "age_sec": int(now - _last_refresh),
-            }
-        if _refreshing:
-            return {"refreshing": True, "domains": len(_malicious_domains)}
-        _refreshing = True
-
+    global _hosts, _urls, _last
+    if not force and time.time() - _last < _TTL:
+        return {"cached": True, **feed_stats()}
+    if not _lock.acquire(blocking=False):
+        return {"refreshing": True, **feed_stats()}
     try:
-        c1 = _fetch_openphish()
-        c2 = _fetch_urlhaus_recent()
-        c3 = _fetch_phishing_army()
-        with _lock:
-            _last_refresh = time.time()
-        return {
-            "cached": False,
-            "openphish": c1,
-            "urlhaus": c2,
-            "phishing_army": c3,
-            "domains": len(_malicious_domains),
-            "urls": len(_malicious_urls),
-        }
+        hosts, urls = {}, {}
+        key = os.getenv("URLHAUS_AUTH_KEY", "").strip()
+        feeds = [
+            ("PhishingArmy", "phishing", "https://phishing.army/download/phishing_army_blocklist_extended.txt", None),
+            ("URLhaus", "malware", "https://urlhaus.abuse.ch/downloads/text_online/", {"Auth-Key": key} if key else None),
+            ("OpenPhish", "phishing", "https://openphish.com/feed.txt", None),
+        ]
+        def fetch(feed):
+            try:
+                return feed, list(_lines(feed[2], feed[3]))
+            except requests.RequestException as e:
+                print(f"[feeds] {feed[0]}: {type(e).__name__}")
+                return feed, []
+
+        with cf.ThreadPoolExecutor(3) as ex:          # parallel; map keeps priority order
+            results = list(ex.map(fetch, feeds))
+        for (name, kind, _, _), lines in results:
+            for line in lines:
+                host, full = _key(line)
+                if not host:
+                    continue
+                info = {"source": name, "threat_type": kind}
+                if name != "PhishingArmy":
+                    urls[full] = info
+                # shared or major platforms: never condemn the whole host for one page
+                if not H.under(host, H.RULES["userContent"] + H.RULES["trusted"]) and host not in H.RULES["hostingSuffixes"]:
+                    hosts[host] = info
+        if hosts or urls:
+            _hosts, _urls = hosts, urls
+            _last = time.time()
+        else:
+            _last = time.time() - _TTL + 60     # retry in a minute, keep old data
+        return {"cached": False, **feed_stats()}
     finally:
-        with _lock:
-            _refreshing = False
+        _lock.release()
 
 
-def check_domain(domain: str) -> Optional[dict]:
-    """Return threat info if domain is in live feeds."""
-    domain = _norm_domain(domain)
-    if not domain:
+def _ensure():
+    if time.time() - _last < _TTL:
+        return
+    if _hosts:
+        threading.Thread(target=refresh_feeds, daemon=True).start()
+    else:
+        refresh_feeds()
+
+
+def check_domain(domain: str):
+    _ensure()
+    domain = (domain or "").lower().removeprefix("www.")
+    if H.under(domain, H.RULES["userContent"]):
         return None
-    # ensure feeds loaded at least once
-    if not _malicious_domains and (time.time() - _last_refresh) > 5:
-        try:
-            refresh_feeds()
-        except Exception:
-            pass
-    with _lock:
-        info = _malicious_domains.get(domain)
-        if info:
-            return dict(info)
-        # parent domain check (sub.evil.com -> evil.com)
-        parts = domain.split(".")
-        if len(parts) > 2:
-            parent = ".".join(parts[-2:])
-            info = _malicious_domains.get(parent)
-            if info:
-                return {**info, "matched_parent": parent}
+    for d in (domain, H.registered_domain(domain) if domain else ""):
+        if d in _hosts:
+            return dict(_hosts[d])
     return None
 
 
-def check_url(url: str) -> Optional[dict]:
-    url_l = (url or "").lower().strip()
-    with _lock:
-        if url_l in _malicious_urls:
-            return dict(_malicious_urls[url_l])
-    return check_domain(_extract_host(url))
+def lookup(t):
+    """Exact URL first, then host."""
+    _ensure()
+    full = t.url.split("://", 1)[1].rstrip("/")
+    return dict(_urls[full]) if full in _urls else check_domain(t.host)
 
 
 def feed_stats() -> dict:
-    return {
-        "domains": len(_malicious_domains),
-        "urls": len(_malicious_urls),
-        "last_refresh": _last_refresh,
-        "ttl_sec": _CACHE_TTL,
-        "age_sec": int(time.time() - _last_refresh) if _last_refresh else None,
-    }
+    return {"domains": len(_hosts), "urls": len(_urls), "last_refresh": _last if _hosts else 0, "ttl_sec": _TTL}

@@ -43,16 +43,42 @@ _whitelist: set = set()
 _blacklist: dict = {}
 
 
+_local = threading.local()
+
+
+class _Reused:
+    """Keeps the connection open across calls; close() is a no-op."""
+    def __init__(self, raw):
+        self.raw, self.used = raw, time.time()
+
+    def cursor(self, *a, **k):
+        return self.raw.cursor(*a, **k)
+
+    def close(self):
+        pass
+
+
 def _get_conn():
     if not _USE_PG:
         return None
+    conn = getattr(_local, "conn", None)
+    try:
+        if conn and not conn.raw.closed:
+            if time.time() - conn.used > 60:
+                with conn.raw.cursor() as c:
+                    c.execute("SELECT 1")
+            conn.used = time.time()
+            return conn
+    except Exception:
+        pass
     try:
         import psycopg2
-        conn = psycopg2.connect(_DATABASE_URL, connect_timeout=8, sslmode="require")
-        conn.autocommit = True
-        return conn
+        raw = psycopg2.connect(_DATABASE_URL, connect_timeout=5, sslmode="require")
+        raw.autocommit = True
+        _local.conn = _Reused(raw)
+        return _local.conn
     except Exception as e:
-        print(f"[storage] Postgres connection failed: {e}")
+        print(f"[storage] Postgres connection failed: {type(e).__name__}")
         return None
 
 
@@ -113,6 +139,10 @@ def _ensure_schema():
             );
             CREATE INDEX IF NOT EXISTS idx_reports_status ON community_reports(status);
             CREATE INDEX IF NOT EXISTS idx_reports_created ON community_reports(created_at DESC);
+            ALTER TABLE scans ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE whitelist ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE blacklist ENABLE ROW LEVEL SECURITY;
+            ALTER TABLE community_reports ENABLE ROW LEVEL SECURITY;
         """)
         cur.close()
         conn.close()
@@ -245,7 +275,7 @@ def get_history(limit: int = 50, domain: Optional[str] = None) -> List[Dict]:
                 from psycopg2.extras import RealDictCursor
                 cur = conn.cursor(cursor_factory=RealDictCursor)
                 if domain:
-                    domain = domain.lower().replace("www.", "")
+                    domain = domain.lower().removeprefix("www.")
                     cur.execute("""
                         SELECT report_id, url, domain, ip, risk_score, risk_level, risk_label,
                                violation_key, summary, available_sources, sources_count, engine,
@@ -274,7 +304,7 @@ def get_history(limit: int = 50, domain: Optional[str] = None) -> List[Dict]:
     with _lock:
         items = list(_history)
     if domain:
-        domain = domain.lower().replace("www.", "")
+        domain = domain.lower().removeprefix("www.")
         items = [i for i in items if (i.get("domain") or "").lower() == domain]
     return items[:limit]
 
@@ -313,7 +343,7 @@ def get_report(report_id: str) -> Optional[Dict]:
 
 
 def db_status() -> Dict[str, Any]:
-    """Diagnostic for /api/health — never raises."""
+    """Diagnostic for /api/health - never raises."""
     info = {
         "backend": "memory",
         "has_database_url": bool(_DATABASE_URL),
@@ -322,7 +352,7 @@ def db_status() -> Dict[str, Any]:
         "error": None,
     }
     if not _DATABASE_URL:
-        info["error"] = "DATABASE_URL is empty — set it in Vercel Environment Variables"
+        info["error"] = "DATABASE_URL is empty - set it in Vercel Environment Variables"
         return info
     try:
         import psycopg2
@@ -336,7 +366,7 @@ def db_status() -> Dict[str, Any]:
             info["total_scans"] = cur.fetchone()[0]
         except Exception:
             info["scans_table"] = False
-            info["error"] = "connected but table scans missing — run schema.sql in Supabase"
+            info["error"] = "connected but table scans missing - run schema.sql in Supabase"
         cur.close()
         conn.close()
         info["backend"] = "supabase"
@@ -405,54 +435,32 @@ def get_stats() -> Dict[str, Any]:
     }
 
 
+_lists_cache = [0.0, None]
+
+
+def _cached_lists() -> Dict:
+    if not _lists_cache[1] or time.time() - _lists_cache[0] > 60:
+        _lists_cache[:] = [time.time(), get_lists()]
+    return _lists_cache[1]
+
+
+def _variants(domain: str):
+    parts = (domain or "").lower().removeprefix("www.").split(".")
+    return [".".join(parts[i:]) for i in range(max(len(parts) - 1, 1))]
+
+
 def is_blacklisted(domain: str) -> Optional[str]:
-    domain = (domain or "").lower().replace("www.", "")
-    if not domain:
-        return None
-    if _USE_PG:
-        _ensure_schema()
-        conn = _get_conn()
-        if conn:
-            try:
-                cur = conn.cursor()
-                cur.execute("SELECT reason FROM blacklist WHERE domain = %s LIMIT 1", (domain,))
-                row = cur.fetchone()
-                cur.close()
-                conn.close()
-                return row[0] if row else None
-            except Exception:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-    return _blacklist.get(domain)
+    bl = _cached_lists()["blacklist"]
+    return next((bl[d] for d in _variants(domain) if d in bl), None)
 
 
 def is_whitelisted(domain: str) -> bool:
-    domain = (domain or "").lower().replace("www.", "")
-    if not domain:
-        return False
-    if _USE_PG:
-        _ensure_schema()
-        conn = _get_conn()
-        if conn:
-            try:
-                cur = conn.cursor()
-                cur.execute("SELECT 1 FROM whitelist WHERE domain = %s LIMIT 1", (domain,))
-                row = cur.fetchone()
-                cur.close()
-                conn.close()
-                return bool(row)
-            except Exception:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-    return domain in _whitelist
+    return (domain or "").lower().removeprefix("www.") in _cached_lists()["whitelist"]
 
 
 def add_to_blacklist(domain: str, reason: str = "Manual") -> bool:
-    domain = domain.lower().replace("www.", "").strip()
+    _lists_cache[1] = None
+    domain = domain.lower().removeprefix("www.").strip()
     if not domain:
         return False
     if _USE_PG:
@@ -481,7 +489,8 @@ def add_to_blacklist(domain: str, reason: str = "Manual") -> bool:
 
 
 def remove_from_blacklist(domain: str) -> bool:
-    domain = domain.lower().replace("www.", "").strip()
+    _lists_cache[1] = None
+    domain = domain.lower().removeprefix("www.").strip()
     if _USE_PG:
         _ensure_schema()
         conn = _get_conn()
@@ -506,7 +515,8 @@ def remove_from_blacklist(domain: str) -> bool:
 
 
 def add_to_whitelist(domain: str) -> bool:
-    domain = domain.lower().replace("www.", "").strip()
+    _lists_cache[1] = None
+    domain = domain.lower().removeprefix("www.").strip()
     if not domain:
         return False
     if _USE_PG:
@@ -535,7 +545,8 @@ def add_to_whitelist(domain: str) -> bool:
 
 
 def remove_from_whitelist(domain: str) -> bool:
-    domain = domain.lower().replace("www.", "").strip()
+    _lists_cache[1] = None
+    domain = domain.lower().removeprefix("www.").strip()
     if _USE_PG:
         _ensure_schema()
         conn = _get_conn()
@@ -583,7 +594,7 @@ def get_lists() -> Dict:
         return {"whitelist": sorted(list(_whitelist)), "blacklist": dict(_blacklist)}
 
 
-# ─── Community Reports ────────────────────────────────
+# Community Reports
 
 _reports_mem: list = []
 
@@ -596,7 +607,7 @@ def add_community_report(url: str, reason: str = "", details: str = "", reporter
     if not url.startswith("http"):
         url = "https://" + url
     try:
-        domain = urlparse(url).netloc.lower().replace("www.", "")
+        domain = (urlparse(url).hostname or "").removeprefix("www.")
     except Exception:
         domain = ""
     reason = (reason or "suspicious")[:120]

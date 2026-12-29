@@ -1,16 +1,10 @@
-# SecuCode Pro — Browser Extension
+# SecuCode Pro - درع التصفح (v2)
 
-## التثبيت (Chrome / Edge / Brave)
+**التثبيت:** `chrome://extensions` ثم فعّل Developer mode ثم Load unpacked ثم اختر مجلد `extension`.
 
-1. افتح `chrome://extensions`
-2. فعّل **Developer mode**
-3. **Load unpacked** واختر مجلد `extension`
-4. اضغط أيقونة الإضافة → Options
-5. ضع رابط موقعك على Vercel مثل: `https://your-app.vercel.app`
-6. احفظ، ثم افتح أي صفحة واضغط أيقونة الإضافة → فحص
+- حجب فوري للمواقع الخطيرة، وتنبيه داخل الصفحة للمشبوهة.
+- تحذير عند كتابة كلمة مرور في صفحة غير مشفّرة.
+- زر يمين على أي رابط: «افحص هذا الرابط قبل فتحه».
+- يعمل محلياً حتى دون اتصال بالخادم.
 
-## الملفات
-- manifest.json — Manifest V3
-- popup.html / popup.js — واجهة الفحص
-- options.html — إعداد عنوان الـ API
-- icons/ — أيقونات من شعار SecuCode Pro
+تطوير: طارق مصطفى · مازن عمرو

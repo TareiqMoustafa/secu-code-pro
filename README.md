@@ -1,52 +1,32 @@
-# SecuCode Pro v2.2
-Professional Multi-Source Threat Intelligence Platform
+# SecuCode Pro 3.0
 
-Developers: طارق مصطفى (Tarek Mostafa) · مازن عمرو (Mazen Amro)
+منصة عربية لفحص الروابط وحماية التصفح من التصيّد والمواقع المزيفة.
 
-## What's New in v2.2
+**المطورون:** طارق مصطفى (Tarek Mostafa) · مازن عمرو (Mazen Amro)
 
-- Full professional SaaS-grade dark UI
-- Animated risk score ring
-- History tab with interactive table
-- Admin dashboard (/admin) protected by token
-- Whitelist & Blacklist management
-- Scan history storage (in-memory + file)
-- Parallel multi-source scan + high-priority blacklist
-- Premium Arabic RTL design + QR Scanner
+## المكونات
+| الجزء | الوظيفة |
+|---|---|
+| `utils/heuristics.py` + `rules.json` | محرك محلي: انتحال العلامات، تقليد الحروف، مؤشرات التصيّد (يعمل بلا مفاتيح) |
+| `utils/analyzer.py` | دمج المصادر بمهلة 8.5 ثانية وذاكرة مؤقتة، مع درجة ثقة وأسباب |
+| `utils/security.py` | حماية SSRF وإعادة ربط DNS، وتحديد معدل الطلبات |
+| `extension/` | إضافة Chrome/Edge للحماية التلقائية |
 
-## Sources
-
-- VirusTotal v3
-- Google Safe Browsing
-- URLhaus
-- AbuseIPDB
-- Behavioral Analysis
-- Domain Age (RDAP)
-
-## Quick Start
-
+## التشغيل
 ```bash
 pip install -r requirements.txt
 cp .env.example .env
-# edit keys then:
 python app.py
+python -m unittest discover tests
 ```
 
-### Required Vercel Environment Variables
+## متغيرات البيئة (Vercel)
+`ADMIN_TOKEN` (طويل وعشوائي) · `VT_API_KEY` · `GSB_API_KEY` · `ABUSEIPDB_KEY` · `URLHAUS_AUTH_KEY` · `DATABASE_URL` أو `SUPABASE_DB_PASSWORD` · `TELEGRAM_TOKEN`/`TELEGRAM_CHAT_ID`
 
-VT_API_KEY=
-GSB_API_KEY=
-ABUSEIPDB_KEY=
-ADMIN_TOKEN=strong_random_secret
-TELEGRAM_TOKEN=          # optional
-TELEGRAM_CHAT_ID=        # optional
+بعد تعديل `extension/` أو `utils/rules.json`: `python tools/build_extension.py`
 
-## Pages
+## حدود معروفة
+- لا توجد أداة تكشف كل المواقع الضارة؛ «لا تهديدات معروفة» ليست ضماناً.
+- تحديد معدل الطلبات لكل نسخة خادم (serverless) وليس عاماً.
 
-- /          Main scanner + history
-- /admin     Admin panel (requires ADMIN_TOKEN)
-- /api/analyze
-- /api/history
-- /api/stats
-
-MIT License · © 2026 Tarek Mostafa & Mazen Amro
+MIT · © 2026 طارق مصطفى و مازن عمرو

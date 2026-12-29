@@ -1,23 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "SecuCode Pro — Threat Scanner",
-  "version": "1.0.0",
-  "description": "فحص فوري لأي صفحة من المتصفح عبر محرك SecuCode Pro متعدد المصادر",
-  "icons": {
-    "16": "icons/icon16.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
-  },
-  "action": {
-    "default_popup": "popup.html",
-    "default_icon": {
-      "16": "icons/icon16.png",
-      "48": "icons/icon48.png",
-      "128": "icons/icon128.png"
-    },
-    "default_title": "SecuCode Pro"
-  },
-  "permissions": ["activeTab", "storage"],
-  "host_permissions": ["https://*/*", "http://*/*"],
+  "name": "SecuCode Pro - درع التصفح",
+  "version": "2.0.0",
+  "description": "حماية يومية من التصيّد والمواقع المزيفة. تطوير: طارق مصطفى ومازن عمرو",
+  "author": "طارق مصطفى · مازن عمرو",
+  "minimum_chrome_version": "111",
+  "icons": {"16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png"},
+  "action": {"default_popup": "popup.html", "default_title": "SecuCode Pro"},
+  "background": {"service_worker": "background.js", "type": "module"},
+  "permissions": ["storage", "tabs", "webNavigation", "contextMenus"],
+  "host_permissions": ["<all_urls>"],
+  "content_scripts": [{"matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle"}],
   "options_page": "options.html"
 }

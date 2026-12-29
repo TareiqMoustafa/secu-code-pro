@@ -1,5 +1,5 @@
--- SecuCode Pro — شغّل هذا الملف مرة واحدة في Supabase
--- SQL Editor → New query → الصق → Run
+-- SecuCode Pro - شغّل هذا الملف مرة واحدة في Supabase
+-- SQL Editor -> New query -> الصق -> Run
 
 CREATE TABLE IF NOT EXISTS scans (
     id                BIGSERIAL PRIMARY KEY,
@@ -51,3 +51,9 @@ CREATE TABLE IF NOT EXISTS community_reports (
 
 CREATE INDEX IF NOT EXISTS idx_reports_status ON community_reports(status);
 CREATE INDEX IF NOT EXISTS idx_reports_created ON community_reports(created_at DESC);
+
+-- يمنع قراءة/كتابة الجداول عبر واجهة Supabase العامة (الخادم يتصل كمالك فلا يتأثر)
+ALTER TABLE scans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE whitelist ENABLE ROW LEVEL SECURITY;
+ALTER TABLE blacklist ENABLE ROW LEVEL SECURITY;
+ALTER TABLE community_reports ENABLE ROW LEVEL SECURITY;

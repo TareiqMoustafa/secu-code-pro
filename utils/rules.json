@@ -1,0 +1,20 @@
+{
+ "brands": {
+  "paypal": ["paypal.com","paypal.me"], "google": ["google.com","google.com.eg","google.com.sa","goo.gl"],
+  "facebook": ["facebook.com","fb.com","fb.me","messenger.com"], "instagram": ["instagram.com"],
+  "whatsapp": ["whatsapp.com","whatsapp.net","wa.me"], "apple": ["apple.com"], "icloud": ["icloud.com"],
+  "microsoft": ["microsoft.com","microsoftonline.com","live.com","office.com"], "amazon": ["amazon.com","amazon.eg","amazon.sa"],
+  "netflix": ["netflix.com"], "telegram": ["telegram.org","t.me"], "binance": ["binance.com"], "linkedin": ["linkedin.com"],
+  "steam": ["steampowered.com","steamcommunity.com"], "roblox": ["roblox.com"], "snapchat": ["snapchat.com"], "tiktok": ["tiktok.com"],
+  "vodafone": ["vodafone.com","vodafone.com.eg"], "instapay": ["instapay.eg"], "fawry": ["fawry.com"],
+  "banquemisr": ["banquemisr.com"], "cibeg": ["cibeg.com"], "nbe": ["nbe.com.eg"], "alrajhi": ["alrajhibank.com.sa"], "absher": ["absher.sa"], "stcpay": ["stcpay.com.sa"]
+ },
+ "trusted": ["google.com","youtube.com","gstatic.com","facebook.com","instagram.com","whatsapp.com","microsoft.com","office.com","live.com","microsoftonline.com","apple.com","icloud.com","github.com","x.com","twitter.com","linkedin.com","wikipedia.org","wikimedia.org","stackoverflow.com","paypal.com","netflix.com","reddit.com","pypi.org","npmjs.com","mozilla.org","cloudflare.com"],
+ "hostingSuffixes": ["vercel.app","netlify.app","github.io","web.app","firebaseapp.com","pages.dev","workers.dev","blogspot.com","weebly.com","wixsite.com","ngrok.io","ngrok-free.app","trycloudflare.com","herokuapp.com","onrender.com","glitch.me","repl.co","000webhostapp.com","azurewebsites.net","amazonaws.com"],
+ "userContent": ["sites.google.com","docs.google.com","drive.google.com","script.google.com","storage.googleapis.com","github.com","githubusercontent.com","dropbox.com","discordapp.com","onedrive.live.com","1drv.ms"],
+ "multiSuffixes": ["com.eg","net.eg","org.eg","edu.eg","gov.eg","com.sa","net.sa","org.sa","gov.sa","edu.sa","co.uk","org.uk","ac.uk","com.au","co.jp","co.in","com.br","com.tr","co.za","com.ae","com.kw","com.qa","com.jo"],
+ "suspiciousTlds": ["zip","mov","tk","ml","ga","cf","gq","top","xyz","click","country","kim","work","support","rest","cam","icu","cyou","sbs","quest","buzz"],
+ "shorteners": ["bit.ly","tinyurl.com","t.co","goo.gl","is.gd","cutt.ly","rb.gy","shorturl.at","ow.ly","buff.ly","rebrand.ly","s.id","tiny.cc"],
+ "keywords": ["login","signin","verify","secure","security","update","account","wallet","bonus","free","gift","prize","confirm","unlock","support"],
+ "dangerousExt": ["exe","scr","msi","bat","cmd","vbs","jar","ps1","apk","hta","com","pif"]
+}
